@@ -59,6 +59,9 @@ class nagioschecks extends eqLogic {
     public function getInformations($cron) {
 
         foreach ($this->getCmd() as $cmd) {
+            if ($cmd->getConfiguration('check') == '') {
+                continue;
+            }
             if ($cmd->getLogicalId() == '') {
                 $cmd->setLogicalId($cmd->getId());
                 $cmd->save();
@@ -67,7 +70,7 @@ class nagioschecks extends eqLogic {
             if ($tempo == '') {
                 $tempo = '15';
             }
-            if ($cmd->getConfiguration('cron') == $cron || 'all' == $cron) {
+            if ($tempo == $cron || 'all' == $cron) {
                 $cline = $cmd->getConfiguration('check');
                 if ($cmd->getConfiguration('ssh') == '1') {
                     $cline = $this->getConfiguration('sshpath') . $cline;
@@ -87,8 +90,13 @@ class nagioschecks extends eqLogic {
                 $output = array();
                 exec($cline, $output, $return_var);
                 if ($return_var > 3) {
-                    return;
+                    log::add('nagioschecks', 'error', __('Commande impossible à exécuter (code ', __FILE__) . $return_var . ') : ' . $cmd->getHumanName());
+                    continue;
                 }
+                if (!isset($output[0])) {
+                    $output[0] = '';
+                }
+                unset($metric);
                 log::add('nagioschecks', 'debug', 'Result : ' . $return_var . ' label ' . $output[0]);
                 $value = ($return_var == 0) ? 1 : 0;
                 $cmd->setConfiguration('code', $return_var);
@@ -144,6 +152,9 @@ class nagioschecks extends eqLogic {
                         foreach ($result as $value) {
                             $elt = explode(";", $value);
                             $elts = explode("=", $elt[0]);
+                            if (!isset($elts[1]) || $elts[1] === '') {
+                                continue;
+                            }
                             if (is_numeric($elts[1])) {
                                 $unit = '';
                                 $met = $elts[1];
@@ -151,7 +162,7 @@ class nagioschecks extends eqLogic {
                             } else {
                                 $split = preg_split( '/([A-Za-z]+)/', $elts[1], -1, PREG_SPLIT_DELIM_CAPTURE | PREG_SPLIT_NO_EMPTY);
                                 $met = $split[0];
-                                $unit = $split[1];
+                                $unit = isset($split[1]) ? $split[1] : '';
                                 //list($unit,$met) = sscanf($elts[1], "%[A-Z]%[0-9]");
                                 log::add('nagioschecks', 'debug', 'Metric : ' . $elts[0] . ' value ' . $met . ' ' . $unit);
                             }
@@ -185,9 +196,10 @@ class nagioschecks extends eqLogic {
 
 class nagioschecksCmd extends cmd {
     public function execute($_options = null) {
-        if ($_options['option'] == 'status') {
+        $option = isset($_options['option']) ? $_options['option'] : '';
+        if ($option == 'status') {
             return $this->getConfiguration('status');
-        } else if ($_options['option'] == 'code') {
+        } else if ($option == 'code') {
             return $this->getConfiguration('code');
         } else {
             return $this->getConfiguration('value');
